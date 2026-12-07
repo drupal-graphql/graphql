@@ -32,7 +32,6 @@ use GraphQL\Server\ServerConfig;
 use GraphQL\Type\Definition\ResolveInfo;
 use GraphQL\Validator\DocumentValidator;
 use GraphQL\Validator\Rules\DisableIntrospection;
-use GraphQL\Validator\Rules\QueryComplexity;
 use GraphQL\Validator\Rules\QueryDepth;
 
 /**
@@ -259,6 +258,7 @@ class Server extends ConfigEntityBase implements ServerInterface {
     $server->setDebugFlag($this->get('debug_flag'));
     $server->setQueryBatching(!!$this->get('batching'));
     $server->setValidationRules($this->getValidationRules());
+    $server->setExecutionOptions(['maxQueryComplexity' => $this->getQueryComplexity()]);
     $server->setPersistedQueryLoader($this->getPersistedQueryLoader());
     $server->setContext($this->getContext($plugin, $params));
     $server->setFieldResolver($this->getFieldResolver($registry));
@@ -494,9 +494,6 @@ class Server extends ConfigEntityBase implements ServerInterface {
       }
       if ($this->getQueryDepth()) {
         $rules[] = new QueryDepth($this->getQueryDepth());
-      }
-      if ($this->getQueryComplexity()) {
-        $rules[] = new QueryComplexity($this->getQueryComplexity());
       }
 
       return $rules;

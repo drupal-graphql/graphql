@@ -7,7 +7,7 @@
   "require": {
     "drupal/typed_data": "^1.0 || ^2.0",
     "php": ">=8.1",
-    "webonyx/graphql-php": "^15.32.3"
+    "webonyx/graphql-php": "^15.51.0"
   },
   "require-dev": {
     "drupal/entity_reference_revisions": "^1.14",
