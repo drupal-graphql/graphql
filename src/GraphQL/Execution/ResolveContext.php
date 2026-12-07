@@ -48,7 +48,9 @@ class ResolveContext implements RefinableCacheableDependencyInterface {
     protected string $type,
     protected array $config,
   ) {
-    $this->addCacheContexts(['user.permissions']);
+    // For GET requests the query is passed via URL query arguments, so we need
+    // to vary all responses by that.
+    $this->addCacheContexts(['user.permissions', 'url.query_args']);
   }
 
   /**

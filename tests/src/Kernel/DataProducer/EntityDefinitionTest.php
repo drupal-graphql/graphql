@@ -624,7 +624,7 @@ GQL;
    * {@inheritdoc}
    */
   protected function defaultCacheContexts(): array {
-    return ['languages:language_interface', 'user.permissions'];
+    return ['languages:language_interface', 'user.permissions', 'url.query_args'];
   }
 
   /**
