@@ -80,7 +80,8 @@ class ResolveContext implements RefinableCacheableDependencyInterface {
     $type,
     array $config,
   ) {
-    $this->addCacheContexts(['user.permissions']);
+    // GET requests pass the GraphQL query in the URL query arguments.
+    $this->addCacheContexts(['user.permissions', 'url.query_args']);
 
     $this->server = $server;
     $this->config = $config;

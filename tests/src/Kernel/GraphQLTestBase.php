@@ -145,7 +145,7 @@ abstract class GraphQLTestBase extends KernelTestBase {
    *   The list of cache contexts.
    */
   protected function defaultCacheContexts(): array {
-    return ['user.permissions'];
+    return ['user.permissions', 'url.query_args'];
   }
 
   /**
