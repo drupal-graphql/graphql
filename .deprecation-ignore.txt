@@ -1,0 +1,19 @@
+# Known Drupal and GraphQL deprecations on the 8.x-4.x maintenance branch.
+%^Kernel test classes must specify the #\[RunTestsInSeparateProcesses\] attribute, not doing so is deprecated%
+%^Not supporting attribute discovery in Drupal\\graphql\\Plugin\\DataProducerPluginManager is deprecated%
+%^Not supporting attribute discovery in Drupal\\graphql\\Plugin\\PersistedQueryPluginManager is deprecated%
+%^Not supporting attribute discovery in Drupal\\graphql\\Plugin\\SchemaExtensionPluginManager is deprecated%
+%^Passing the \$fileExists argument as an integer to Drupal\\Core\\File\\FileSystem::getDestinationFilename\(\) is deprecated%
+%^Passing the \$fileExists argument as an integer to Drupal\\Core\\File\\FileSystem::move\(\) is deprecated%
+%^Retrieving a GraphQL schema from a configurable schema plugin instance without setting the "server_id" in the plugin configuration is deprecated%
+%^The update to add a default table CSS class for view "redirect" is deprecated%
+%^Using @DataType annotation for plugin with ID tree is deprecated%
+%^Using @EntityType annotation for plugin with ID graphql_server is deprecated%
+%^Using @LanguageNegotiation annotation for plugin with ID language-graphql-operation is deprecated%
+%^graphql_requirements without a #\[LegacyRequirementsHook\] attribute is deprecated%
+
+# Return type notices from GraphQL PHP 14 and Redirect.
+%^Method "ArrayAccess::offsetGet\(\)" might add "mixed" as a native return type declaration in the future\. Do the same in implementation "GraphQL\\Language\\AST\\NodeList" now to avoid errors or add an explicit @return annotation to suppress this message\.$%
+%^Method "Symfony\\Component\\Validator\\ConstraintValidatorInterface::initialize\(\)" might add "void" as a native return type declaration in the future\. Do the same in implementation "Drupal\\redirect\\Plugin\\Validation\\Constraint\\SourceLinkTypeConstraint" now to avoid errors or add an explicit @return annotation to suppress this message\.$%
+%^Method "Symfony\\Component\\Validator\\ConstraintValidatorInterface::validate\(\)" might add "void" as a native return type declaration in the future\. Do the same in implementation "Drupal\\redirect\\Plugin\\Validation\\Constraint\\SourceLinkTypeConstraint" now to avoid errors or add an explicit @return annotation to suppress this message\.$%
+%^Method "Symfony\\Component\\Validator\\ConstraintValidatorInterface::validate\(\)" might add "void" as a native return type declaration in the future\. Do the same in implementation "Drupal\\redirect\\Plugin\\Validation\\Constraint\\UniqueHashValidator" now to avoid errors or add an explicit @return annotation to suppress this message\.$%
