@@ -12,6 +12,7 @@ include:
       - "/includes/include.drupalci.workflows.yml"
 
 variables:
+  DRUPAL_DEPRECATION_FILTER_CONFIG: '{"projectIgnoreFile":"$CI_PROJECT_DIR/.deprecation-ignore.txt"}'
   SKIP_ESLINT: 1
   SKIP_STYLELINT: 1
   OPT_IN_TEST_PREVIOUS_MAJOR: 1
