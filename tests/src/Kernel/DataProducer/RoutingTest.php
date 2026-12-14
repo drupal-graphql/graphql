@@ -46,7 +46,23 @@ class RoutingTest extends GraphQLTestBase {
 
     $this->installEntitySchema('path_alias');
     $this->installEntitySchema('redirect');
-    $this->installConfig(['redirect']);
+    // @todo Redirect's admin view omits the default table CSS class on Drupal
+    // 11.5 causing a deprecation notice. Silence it. Remove this code once
+    // Redirect module is fixed.
+    $previousHandler = set_error_handler(NULL);
+    restore_error_handler();
+    set_error_handler(static function (int $severity, string $message, string $file, int $line) use ($previousHandler): bool {
+      if ($severity === E_USER_DEPRECATED && str_starts_with($message, 'The update to add a default table CSS class for view "redirect" is deprecated ')) {
+        return TRUE;
+      }
+      return $previousHandler === NULL ? FALSE : (bool) $previousHandler($severity, $message, $file, $line);
+    });
+    try {
+      $this->installConfig(['redirect']);
+    }
+    finally {
+      restore_error_handler();
+    }
 
     // @phpstan-ignore-next-line Using the storage in tests is perfectly fine.
     $this->redirectStorage = $this->container->get('entity_type.manager')->getStorage('redirect');

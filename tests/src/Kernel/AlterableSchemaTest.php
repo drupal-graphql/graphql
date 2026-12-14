@@ -155,6 +155,8 @@ class AlterableSchemaTest extends GraphQLTestBase {
       ->method('getBaseDefinition')
       ->willReturn(NULL);
 
+    // @todo Remove this expectation when Mago recognizes PHPUnit TestCase::name().
+    // @mago-expect analysis:possibly-non-existent-method
     switch ($this->name()) {
       case 'testEmptySchemaExtensionAlteredQueryResultPropertyAdded':
         $extensionDefinition = NULL;

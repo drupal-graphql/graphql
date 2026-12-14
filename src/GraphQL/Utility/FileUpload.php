@@ -204,7 +204,7 @@ class FileUpload {
     // Validate Image resolution.
     $maxResolution = $settings['max_resolution'] ?? 0;
     $minResolution = $settings['min_resolution'] ?? 0;
-    if (!empty($maxResolution) || !empty($minResolution)) {
+    if ($maxResolution || $minResolution) {
       $errors += $this->validateFileImageResolution($file, $maxResolution, $minResolution);
     }
 
