@@ -31,4 +31,56 @@ class EntityQueryTest extends GraphQLTestBase {
     ]);
   }
 
+  /**
+   * Tests that sorts on fields that are not allowed are rejected.
+   */
+  public function testDisallowedSort(): void {
+    $this->expectException(UserError::class);
+    $this->expectExceptionMessage("Field 'created' is not allowed as sort.");
+    $this->executeDataProducer('entity_query', [
+      'type' => 'node',
+      'sorts' => [
+        [
+          'field' => 'created',
+          'direction' => 'ASC',
+        ],
+      ],
+      'allowed_sorts' => ['title'],
+    ]);
+  }
+
+  /**
+   * Tests that no sorting is allowed when no allowed sorts are given.
+   */
+  public function testSortWithoutAllowList(): void {
+    $this->expectException(UserError::class);
+    $this->expectExceptionMessage("Field 'title' is not allowed as sort.");
+    $this->executeDataProducer('entity_query', [
+      'type' => 'node',
+      'sorts' => [
+        [
+          'field' => 'title',
+          'direction' => 'DESC',
+        ],
+      ],
+    ]);
+  }
+
+  /**
+   * Tests that allowed sorts are applied.
+   */
+  public function testAllowedSort(): void {
+    $result = $this->executeDataProducer('entity_query', [
+      'type' => 'node',
+      'sorts' => [
+        [
+          'field' => 'title',
+          'direction' => 'DESC',
+        ],
+      ],
+      'allowed_sorts' => ['title'],
+    ]);
+    $this->assertSame([], $result);
+  }
+
 }

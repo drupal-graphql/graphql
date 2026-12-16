@@ -3,6 +3,7 @@
 namespace Drupal\graphql\Plugin\GraphQL\DataProducer\Entity;
 
 use Drupal\graphql\GraphQL\Execution\FieldContext;
+use GraphQL\Error\UserError;
 
 /**
  * Builds and executes Drupal entity query.
@@ -36,6 +37,10 @@ use Drupal\graphql\GraphQL\Execution\FieldContext;
  *         'allowed_filters' => $builder->fromValue(['uid']),
  *         'bundles' => $builder->fromValue(['job_application']),
  *         'sorts' => $builder->fromArgumentWithDefaultValue('sorting', $defaultSorting),
+ *         // Only fields listed here may be sorted on. Never pass a client
+ *         // argument directly; a sort field is applied to the query with no
+ *         // access check and can expose values the user may not view.
+ *         'allowed_sorts' => $builder->fromValue(['created']),
  *       ]),
  *       $builder->produce('entity_load_multiple', [
  *         'type' => $builder->fromValue('node'),
@@ -106,6 +111,13 @@ use Drupal\graphql\GraphQL\Execution\FieldContext;
  *       multiple = TRUE,
  *       default_value = {},
  *       required = FALSE
+ *     ),
+ *     "allowed_sorts" = @ContextDefinition("string",
+ *       label = @Translation("Allowed sorts"),
+ *       description = @Translation("List of fields allowed to sort by. Empty means no sorting is allowed."),
+ *       multiple = TRUE,
+ *       required = FALSE,
+ *       default_value = {}
  *     )
  *   }
  * )
@@ -140,6 +152,8 @@ class EntityQuery extends EntityQueryBase {
    *   Whether entity query should check access.
    * @param array $sorts
    *   List of sorts.
+   * @param array $allowedSorts
+   *   List of fields allowed to be used as sorts. Empty disallows all sorting.
    * @param \Drupal\graphql\GraphQL\Execution\FieldContext $context
    *   The caching context related to the current field.
    *
@@ -147,9 +161,9 @@ class EntityQuery extends EntityQueryBase {
    *   The list of ids that match this query.
    *
    * @throws \GraphQL\Error\UserError
-   *   No bundles defined for given entity type.
+   *   No bundles defined for given entity type, or a disallowed sort field.
    */
-  public function resolve(string $type, int $limit, int $offset, bool $ownedOnly, array $conditions, array $allowedFilters, array $languages, array $bundles, bool $access, array $sorts, FieldContext $context): array {
+  public function resolve(string $type, int $limit, int $offset, bool $ownedOnly, array $conditions, array $allowedFilters, array $languages, array $bundles, bool $access, array $sorts, array $allowedSorts, FieldContext $context): array {
     $query = $this->buildBaseEntityQuery(
       $type,
       $ownedOnly,
@@ -174,16 +188,25 @@ class EntityQuery extends EntityQueryBase {
     // Apply offset and limit.
     $query->range($offset, $limit);
 
-    // Add sorts.
+    // Add sorts. Like conditions, a sort field is applied straight to the
+    // entity query, so an un-allowlisted sort lets a client order the result
+    // by a field (including one reached across an entity reference) they may
+    // not view, turning the result order into an oracle. Sort fields are
+    // therefore restricted to an explicit allow list, mirroring
+    // $allowedFilters for conditions.
     foreach ($sorts as $sort) {
       if (!empty($sort['field'])) {
+        $sortField = $sort['field'];
+        if (!in_array($sortField, $allowedSorts, TRUE)) {
+          throw new UserError("Field '$sortField' is not allowed as sort.");
+        }
         if (!empty($sort['direction']) && strtolower($sort['direction']) == 'desc') {
           $direction = 'DESC';
         }
         else {
           $direction = 'ASC';
         }
-        $query->sort($sort['field'], $direction);
+        $query->sort($sortField, $direction);
       }
     }
 
