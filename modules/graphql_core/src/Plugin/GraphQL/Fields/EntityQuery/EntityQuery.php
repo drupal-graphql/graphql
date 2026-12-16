@@ -4,10 +4,13 @@ namespace Drupal\graphql_core\Plugin\GraphQL\Fields\EntityQuery;
 
 use Drupal\Core\Cache\CacheableMetadata;
 use Drupal\Core\DependencyInjection\DependencySerializationTrait;
+use Drupal\Core\Entity\EntityFieldManagerInterface;
 use Drupal\Core\Entity\EntityInterface;
 use Drupal\Core\Entity\EntityTypeManagerInterface;
 use Drupal\Core\Entity\Query\QueryInterface;
+use Drupal\Core\Field\FieldDefinitionInterface;
 use Drupal\Core\Plugin\ContainerFactoryPluginInterface;
+use Drupal\Core\Session\AccountInterface;
 use Drupal\graphql\GraphQL\Execution\ResolveContext;
 use Drupal\graphql\Plugin\GraphQL\Fields\FieldPluginBase;
 use GraphQL\Error\Error;
@@ -53,6 +56,20 @@ class EntityQuery extends FieldPluginBase implements ContainerFactoryPluginInter
   protected $entityTypeManager;
 
   /**
+   * The entity field manager.
+   *
+   * @var \Drupal\Core\Entity\EntityFieldManagerInterface
+   */
+  protected $entityFieldManager;
+
+  /**
+   * The current user.
+   *
+   * @var \Drupal\Core\Session\AccountInterface
+   */
+  protected $currentUser;
+
+  /**
    * {@inheritdoc}
    */
   public static function create(ContainerInterface $container, array $configuration, $pluginId, $pluginDefinition) {
@@ -60,7 +77,9 @@ class EntityQuery extends FieldPluginBase implements ContainerFactoryPluginInter
       $configuration,
       $pluginId,
       $pluginDefinition,
-      $container->get('entity_type.manager')
+      $container->get('entity_type.manager'),
+      $container->get('entity_field.manager'),
+      $container->get('current_user')
     );
   }
 
@@ -76,9 +95,13 @@ class EntityQuery extends FieldPluginBase implements ContainerFactoryPluginInter
    * @param \Drupal\Core\Entity\EntityTypeManagerInterface $entityTypeManager
    *   The entity type manager service.
    */
-  public function __construct(array $configuration, $pluginId, $pluginDefinition, EntityTypeManagerInterface $entityTypeManager) {
+  public function __construct(array $configuration, $pluginId, $pluginDefinition, EntityTypeManagerInterface $entityTypeManager, ?EntityFieldManagerInterface $entityFieldManager = NULL, ?AccountInterface $currentUser = NULL) {
     parent::__construct($configuration, $pluginId, $pluginDefinition);
     $this->entityTypeManager = $entityTypeManager;
+    // Fall back to the container for BC with subclasses that construct this
+    // plugin directly without passing the newer arguments.
+    $this->entityFieldManager = $entityFieldManager ?: \Drupal::service('entity_field.manager');
+    $this->currentUser = $currentUser ?: \Drupal::currentUser();
   }
 
   /**
@@ -262,6 +285,7 @@ class EntityQuery extends FieldPluginBase implements ContainerFactoryPluginInter
       foreach ($sort as $item) {
         $direction = !empty($item['direction']) ? $item['direction'] : 'DESC';
         $language = !empty($item['language']) ? $item['language'] : null;
+        $this->assertFieldPathAccess($query->getEntityTypeId(), (string) $item['field']);
         $query->sort($item['field'], $direction, $language);
       }
     }
@@ -360,6 +384,7 @@ class EntityQuery extends FieldPluginBase implements ContainerFactoryPluginInter
       }
 
       // Add the condition for the current field.
+      $this->assertFieldPathAccess($query->getEntityTypeId(), (string) $field);
       $group->condition($field, $value, $operator, $language);
     }
 
@@ -417,6 +442,120 @@ class EntityQuery extends FieldPluginBase implements ContainerFactoryPluginInter
   protected function isRangeOperator($operator) {
     $null = ["BETWEEN", "NOT BETWEEN"];
     return in_array($operator, $null);
+  }
+
+  /**
+   * Asserts that a client-supplied filter or sort path may be used.
+   *
+   * A filter or sort path is applied straight to the entity query, which runs
+   * with entity-type-level access only. Without this check a client can:
+   *   - filter or sort on a field of the queried entity the user may not view
+   *     (e.g. a user's "pass" or "mail"), reading it through match counts or
+   *     result order;
+   *   - cross an entity reference (explicitly via "entity", or implicitly, e.g.
+   *     "uid.pass" or "field_ref.title") into an entity whose field and entity
+   *     access are never checked at query time, disclosing fields of
+   *     unpublished or otherwise inaccessible entities.
+   *
+   * It therefore requires "view" field access on the first path segment and
+   * refuses any traversal past the queried entity's own field properties. This
+   * is deliberately strict: filtering and sorting across references is disabled
+   * until the query can enforce the referenced entities' access (see the
+   * entity-level access follow-up). The query-level count/pager still reflects
+   * entities the user cannot view; that is a separate, documented issue.
+   *
+   * @param string $entityTypeId
+   *   The entity type the query runs against.
+   * @param string $path
+   *   The client-supplied field path.
+   *
+   * @throws \GraphQL\Error\Error
+   *   If the path names an inaccessible field or crosses a reference.
+   */
+  protected function assertFieldPathAccess($entityTypeId, $path) {
+    $parts = explode('.', $path);
+    $fieldName = $parts[0];
+
+    $storageDefinitions = $this->entityFieldManager->getFieldStorageDefinitions($entityTypeId);
+    if (!isset($storageDefinitions[$fieldName])) {
+      throw new Error(sprintf("'%s' is not a valid field of '%s'.", $fieldName, $entityTypeId));
+    }
+    $storage = $storageDefinitions[$fieldName];
+
+    // Enforce "view" field access on the first segment.
+    if (!$this->fieldPathSegmentAccessible($entityTypeId, $fieldName)) {
+      throw new Error(sprintf("Access to the '%s' field is not allowed.", $fieldName));
+    }
+
+    // Refuse anything beyond the field's own properties: an explicit "entity"
+    // reference traversal, an implicit traversal (a property name that is not
+    // one of this field's properties, e.g. "uid.pass"), or a deeper path.
+    $remaining = array_slice($parts, 1);
+    if (!empty($remaining)) {
+      $allowed = count($remaining) === 1
+        && $remaining[0] !== 'entity'
+        && in_array($remaining[0], $storage->getPropertyNames(), TRUE);
+      if (!$allowed) {
+        throw new Error(sprintf("Filtering or sorting across entity references is not allowed ('%s').", $path));
+      }
+    }
+  }
+
+  /**
+   * Checks "view" field access for a field of an entity type.
+   *
+   * The query matches entities of every bundle that has the field, so access
+   * is required on the field definition of each of those bundles. If no
+   * definition can be resolved, access is denied.
+   *
+   * @param string $entityTypeId
+   *   The entity type id.
+   * @param string $fieldName
+   *   The field name.
+   *
+   * @return bool
+   *   TRUE if the current user may view the field on every bundle.
+   */
+  protected function fieldPathSegmentAccessible($entityTypeId, $fieldName) {
+    $definitions = $this->resolveFieldDefinitions($entityTypeId, $fieldName);
+    if (empty($definitions)) {
+      return FALSE;
+    }
+
+    $accessHandler = $this->entityTypeManager->getAccessControlHandler($entityTypeId);
+    foreach ($definitions as $definition) {
+      if (!$accessHandler->fieldAccess('view', $definition, $this->currentUser, NULL, TRUE)->isAllowed()) {
+        return FALSE;
+      }
+    }
+
+    return TRUE;
+  }
+
+  /**
+   * Resolves the field definitions of every bundle that has the field.
+   *
+   * @param string $entityTypeId
+   *   The entity type id.
+   * @param string $fieldName
+   *   The field name.
+   *
+   * @return \Drupal\Core\Field\FieldDefinitionInterface[]
+   *   The field definitions, keyed by bundle. Empty if none could be resolved.
+   */
+  protected function resolveFieldDefinitions($entityTypeId, $fieldName) {
+    $fieldMap = $this->entityFieldManager->getFieldMap();
+    $bundles = !empty($fieldMap[$entityTypeId][$fieldName]['bundles']) ? $fieldMap[$entityTypeId][$fieldName]['bundles'] : [];
+
+    $definitions = [];
+    foreach ($bundles as $bundle) {
+      $bundleDefinitions = $this->entityFieldManager->getFieldDefinitions($entityTypeId, $bundle);
+      if (isset($bundleDefinitions[$fieldName]) && $bundleDefinitions[$fieldName] instanceof FieldDefinitionInterface) {
+        $definitions[$bundle] = $bundleDefinitions[$fieldName];
+      }
+    }
+
+    return $definitions;
   }
 
 }

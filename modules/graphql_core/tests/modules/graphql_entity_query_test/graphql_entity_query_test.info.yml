@@ -1,0 +1,8 @@
+type: module
+name: GraphQL Entity Query Test
+description: Restricts field access to test entity query filters and sorts.
+package: Testing
+core_version_requirement: ^9 || ^10 || ^11
+hidden: TRUE
+dependencies:
+  - graphql:graphql_core
